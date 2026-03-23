@@ -1,0 +1,86 @@
+name: Deploy Private Instance to CapRover
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy-private-instance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: https://github.com/actions/checkout@v3
+
+      - name: Set up Node.js
+        uses: https://github.com/actions/setup-node@v3
+        with:
+          node-version: '20'
+
+      - name: Install CapRover
+        run: npm install -g caprover
+
+      - name: Log in to Gitea Container Registry
+        env:
+          REGISTRY_USERNAME: ${{ vars.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+        run: echo "${REGISTRY_PASSWORD}" | docker login ${REGISTRY_URL} -u "${REGISTRY_USERNAME}" --password-stdin
+
+      - name: Build Next.js Docker image
+        env:
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REPO_OWNER: ${{ vars.REPO_OWNER }}
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_DOMAIN=${{ secrets.NEXT_PUBLIC_DOMAIN_PROD }} \
+            --build-arg NEXT_PUBLIC_BASE_URL=${{ secrets.NEXT_PUBLIC_BASE_URL_PROD }} \
+            --build-arg NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY=${{ secrets.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY }} \
+            --build-arg WEB_PUSH_PRIVATE_KEY=${{ secrets.WEB_PUSH_PRIVATE_KEY }} \
+            --build-arg WEB_PUSH_EMAIL=${{ secrets.WEB_PUSH_EMAIL }} \
+            -t ${REGISTRY_URL}/${REPO_OWNER}/racunica-web:main \
+            -f Dockerfile .
+
+      - name: Build Worker Docker image
+        env:
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REPO_OWNER: ${{ vars.REPO_OWNER }}
+        run: |
+          docker build \
+            -t ${REGISTRY_URL}/${REPO_OWNER}/racunica-notification-worker:main \
+            -f workers/notification-delivery/Dockerfile \
+            workers/notification-delivery/
+
+      - name: Push Docker images to Gitea Registry
+        env:
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REPO_OWNER: ${{ vars.REPO_OWNER }}
+        run: |
+          docker push ${REGISTRY_URL}/${REPO_OWNER}/racunica-web:main
+          docker push ${REGISTRY_URL}/${REPO_OWNER}/racunica-notification-worker:main
+
+      - name: Deploy Next.js App to CapRover
+        env:
+          CAPROVER_SERVER: ${{ vars.CAPROVER_SERVER }}
+          CAPROVER_PASSWORD: ${{ secrets.CAPROVER_PASSWORD }}
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REPO_OWNER: ${{ vars.REPO_OWNER }}
+        run: |
+          npx caprover deploy \
+            -h ${CAPROVER_SERVER} \
+            -p ${CAPROVER_PASSWORD} \
+            -a racunica \
+            -i ${REGISTRY_URL}/${REPO_OWNER}/racunica-web:main
+
+      - name: Deploy Notification Worker to CapRover
+        env:
+          CAPROVER_SERVER: ${{ vars.CAPROVER_SERVER }}
+          CAPROVER_PASSWORD: ${{ secrets.CAPROVER_PASSWORD }}
+          REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+          REPO_OWNER: ${{ vars.REPO_OWNER }}
+        run: |
+          npx caprover deploy \
+            -h ${CAPROVER_SERVER} \
+            -p ${CAPROVER_PASSWORD} \
+            -a racunica-notification-worker-prod \
+            -i ${REGISTRY_URL}/${REPO_OWNER}/racunica-notification-worker:main

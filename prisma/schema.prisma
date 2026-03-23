@@ -1,0 +1,205 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    // NOTE: When using mysql or sqlserver, uncomment the @db.Text annotations in model Account below
+    // Further reading:
+    // https://next-auth.js.org/adapters/prisma#create-the-prisma-schema
+    // https://www.prisma.io/docs/reference/api-reference/prisma-schema-reference#string
+}
+
+// Necessary for Next auth
+model Account {
+    id                       String  @id @default(cuid())
+    userId                   String
+    type                     String
+    provider                 String
+    providerAccountId        String
+    refresh_token            String? // @db.Text
+    access_token             String? // @db.Text
+    expires_at               Int?
+    token_type               String?
+    scope                    String?
+    id_token                 String? // @db.Text
+    session_state            String?
+    user                     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    refresh_token_expires_in Int?
+
+    @@unique([provider, providerAccountId])
+}
+
+model Session {
+    id           String   @id @default(cuid())
+    sessionToken String   @unique
+    userId       String
+    expires      DateTime
+    user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+    id                    String                 @id @default(cuid())
+    name                  String?
+    email                 String?                @unique
+    emailVerified         DateTime?
+    image                 String?
+    accounts              Account[]
+    sessions              Session[]
+    utilityBills          UtilityBill[]
+    pushSubscriptions     PushSubscription[]
+    notificationSettings  NotificationSettings?
+    notificationQueue     NotificationQueue[]
+    tags                  Tag[]
+}
+
+model VerificationToken {
+    identifier String
+    token      String   @unique
+    expires    DateTime
+
+    @@unique([identifier, token])
+}
+
+model UtilityBill {
+    id                String      @id @default(cuid())
+    userId            String
+    
+    // Core NBS IPS QR fields
+    paymentType       String      // K field (PR, PT, PK, EK)
+    version           String      @default("01") // V field
+    charset           String      @default("1")  // C field
+    recipientAccount  String      // R field (18 digits)
+    recipientName     String      // N field
+    amount            Decimal     @db.Decimal(15, 2) // I field (parsed from RSD format)
+    currency          String      @default("RSD")
+    
+    // Optional NBS IPS QR fields
+    payerInfo         String?     // P field
+    paymentCode       String?     // SF field (3 digits)
+    purpose           String?     // S field
+    referenceNumber   String?     // RO field parsed number part (without model)
+    referenceModel    String?     // RO field model part (first 2 digits: "00", "97", "11", etc.)
+    
+    // Metadata
+    rawQrData         String?     // Original QR code content (null for manual entries)
+    isManualEntry     Boolean     @default(false) // True if manually entered, false if scanned
+    createdAt         DateTime    @default(now())
+    scannedAt         DateTime?   // When the QR was scanned (null for manual entries)
+    dueDate           DateTime? 
+    status            BillStatus  @default(PENDING)
+    notes             String?
+    
+    // Relations
+    user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+    tags              Tag[]
+    
+    // Indexes for performance
+    @@index([userId, status])
+    @@index([userId, createdAt, status])
+    @@index([recipientAccount])
+    @@index([userId, referenceNumber, recipientAccount, scannedAt])
+}
+
+enum BillStatus {
+    PENDING
+    PAID
+    ARCHIVED
+}
+
+model Tag {
+    id          String      @id @default(cuid())
+    name        String      // "struja", "voda", "monthly", etc.
+    isSystem    Boolean     @default(false) // True for predefined tags
+    userId      String?     // Null for system tags, userId for custom tags
+    createdAt   DateTime    @default(now())
+    updatedAt   DateTime    @updatedAt
+    
+    // Relations
+    user        User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+    bills       UtilityBill[]
+    
+    @@index([name])
+    @@unique([userId, name])
+}
+
+model PushSubscription {
+    id          String   @id @default(cuid())
+    userId      String
+    endpoint    String   @unique
+    p256dh      String
+    auth        String 
+    userAgent   String? 
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    isActive    Boolean  @default(true)
+    
+    // Relations
+    user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    
+    // Indexes
+    @@index([userId])
+    @@index([userId, isActive])
+}
+
+model NotificationSettings {
+    id                      String   @id @default(cuid())
+    userId                  String   @unique
+    
+    // Push notification preferences
+    enablePushNotifications Boolean  @default(false)
+    enableBillReminders     Boolean  @default(true)
+    billReminderDays        Int      @default(3)
+    monthlyReminders        Boolean  @default(true)
+    notifyAtMonthDay        Int?
+    
+    // Tracking
+    lastNotificationSent    DateTime?
+    
+    createdAt               DateTime @default(now())
+    updatedAt               DateTime @updatedAt
+    
+    // Relations
+    user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationQueue {
+    id                  String                   @id @default(cuid())
+    userId              String
+    title               String
+    body                String
+    data                Json?
+    scheduledFor        DateTime
+    status              NotificationStatus       @default(PENDING)
+    category            NotificationCategory
+    notifyAtMonthDay    Int?
+    attempts            Int                      @default(0)
+    maxAttempts         Int                      @default(3)
+    lastAttempt         DateTime?
+    errorMessage        String?
+    createdAt           DateTime                 @default(now())
+    sentAt              DateTime?
+    
+    // Relations
+    user                User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    
+    // Indexes for efficient querying
+    @@index([status, scheduledFor])
+    @@index([userId, status])
+    @@index([category, status, scheduledFor])
+}
+
+enum NotificationStatus {
+    PENDING
+    SENT
+    FAILED
+    CANCELLED
+}
+
+enum NotificationCategory {
+    BILL_REMINDER
+    MONTHLY_REMINDER
+}

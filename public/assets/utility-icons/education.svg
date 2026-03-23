@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Education" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradEducation" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00BFA5"/>
+      <stop offset="100%" stop-color="#1DE9B6"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#gradEducation)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <path d="M12 26 L32 18 L52 26 L32 34 L12 26 Z"/>
+    <path d="M20 30 V40 C20 44, 44 44, 44 40 V30"/>
+    <path d="M52 26 V36"/>
+    <circle cx="52" cy="38.5" r="2.5" fill="#1DE9B6" opacity="0.85"/>
+  </g>
+</svg>

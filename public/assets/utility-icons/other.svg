@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Other" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradOther" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9E9E9E"/>
+      <stop offset="100%" stop-color="#616161"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#gradOther)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <circle cx="32" cy="32" r="18"/>
+    <circle cx="24" cy="32" r="2.5" fill="#9E9E9E"/>
+    <circle cx="32" cy="32" r="2.5" fill="#9E9E9E"/>
+    <circle cx="40" cy="32" r="2.5" fill="#9E9E9E"/>
+  </g>
+</svg>
